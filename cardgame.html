@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    
+    <!-- App 偽裝模式設定 -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="賀卡製作">
+
+    <title>節日賀卡製作機 v10.0</title>
+    <style>
+        /* --- 基礎設定 --- */
+        body { 
+            margin: 0; padding: 0; 
+            font-family: "Microsoft JhengHei", "Heiti TC", sans-serif; 
+            overflow: hidden; 
+            display: flex; flex-direction: column; 
+            height: 100vh; 
+            background-color: #333; 
+            touch-action: none; 
+            -webkit-user-select: none; user-select: none;
+        }
+
+        /* --- 開始畫面 (解決 iOS 聲音問題關鍵) --- */
+        #start-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            z-index: 9999;
+            display: flex; justify-content: center; align-items: center;
+            flex-direction: column;
+            color: white;
+            transition: opacity 0.5s;
+        }
+
+        .start-box {
+            text-align: center;
+            background: rgba(255, 255, 255, 0.2);
+            padding: 40px;
+            border-radius: 20px;
+            backdrop-filter: blur(10px);
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            border: 2px solid rgba(255,255,255,0.3);
+        }
+
+        .start-box h1 { margin: 0 0 20px 0; font-size: 3rem; text-shadow: 2px 2px 4px rgba(0,0,0,0.3); }
+        .start-box p { font-size: 1.2rem; margin-bottom: 30px; opacity: 0.9; }
+
+        #start-btn {
+            font-size: 2rem; padding: 15px 50px;
+            border: none; border-radius: 50px;
+            background-color: #ffeb3b; color: #333;
+            font-weight: bold; cursor: pointer;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+            transition: transform 0.2s, background 0.2s;
+            animation: pulse 2s infinite;
+        }
+        #start-btn:active { transform: scale(0.95); }
+
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+            100% { transform: scale(1); }
+        }
+
+        /* --- 頂部主題選擇區 --- */
+        #top-bar {
+            height: 80px; background-color: #fff;
+            display: flex; justify-content: center; align-items: center;
+            gap: 15px; box-shadow: 0 2px 10px rgba(0,0,0,0.2); z-index: 100;
+            padding-top: env(safe-area-inset-top); flex-shrink: 0;
+        }
+
+        .theme-btn {
+            font-size: 1.1rem; padding: 8px 20px; border: none; border-radius: 50px;
+            cursor: pointer; font-weight: bold; color: white;
+            box-shadow: 0 4px 0 rgba(0,0,0,0.2); transition: transform 0.1s;
+            white-space: nowrap;
+        }
+        .theme-btn:active { transform: translateY(4px); box-shadow: none; }
+        .btn-xmas { background-color: #2e7d32; }
+        .btn-newyear { background-color: #d32f2f; }
+        .btn-bday { background-color: #f06292; }
+
+        /* --- 主工作區 --- */
+        #workspace { 
+            display: flex; flex: 1; overflow: hidden; 
+            padding-bottom: env(safe-area-inset-bottom);
+            position: relative;
+        }
+
+        /* --- 左側選單 --- */
+        #sidebar { 
+            width: 28%; background-color: #f5f5f5; border-right: 5px solid #ddd; 
+            display: flex; flex-direction: column; align-items: center; 
+            padding-top: 10px; 
+            overflow-y: auto; 
+            -webkit-overflow-scrolling: touch;
+            z-index: 20;
+        }
+
+        .mode-controls { display: flex; gap: 10px; margin-bottom: 10px; flex-shrink: 0; }
+        .mode-btn { 
+            padding: 8px 12px; border-radius: 8px; border: 2px solid #555; 
+            background: white; font-size: 1rem; cursor: pointer; font-weight: bold; 
+        }
+        .mode-btn.active { background: #555; color: white; }
+
+        /* 雙排顯示貼紙 */
+        #sticker-list {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            width: 95%;
+            padding-bottom: 40px; 
+            justify-items: center;
+            align-content: start;
+        }
+
+        .sticker-container { 
+            display: flex; flex-direction: column; align-items: center; 
+            margin: 5px 0; flex-shrink: 0; 
+        }
+        
+        .sticker-source { 
+            font-size: 4rem; cursor: grab; line-height: 1; transition: transform 0.1s; 
+        }
+        .sticker-source:active { transform: scale(1.2); }
+        .sticker-label { font-size: 0.9rem; color: #555; margin-top: 2px; font-weight: bold; }
+
+        /* --- 右側賀卡區 --- */
+        #card-area { 
+            position: relative; width: 72%; height: 100%; 
+            background-color: white; 
+            box-shadow: inset 0 0 30px rgba(0,0,0,0.1); 
+            overflow: hidden; transition: background 0.5s; 
+        }
+
+        #text-overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none; z-index: 0;
+            display: flex; flex-direction: column; justify-content: space-between;
+            padding: 40px; box-sizing: border-box;
+        }
+
+        .text-field { font-size: 1.5rem; color: #444; font-weight: bold; opacity: 0.7; }
+        .dashed-line { border-bottom: 3px dashed #666; display: inline-block; width: 200px; margin-left: 10px; }
+        
+        #greeting-text {
+            text-align: center; font-size: 4rem; font-weight: 900; 
+            text-shadow: 2px 2px 0px rgba(255,255,255,0.8);
+            color: #333; margin-top: -50px; line-height: 1.2;
+        }
+
+        #drawing-canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 1; touch-action: none; }
+        
+        .placed-sticker { 
+            position: absolute; 
+            z-index: 10; cursor: move; touch-action: none; 
+            filter: drop-shadow(2px 2px 2px rgba(0,0,0,0.2));
+        }
+        
+        #clear-btn { 
+            position: absolute; bottom: 20px; right: 20px; 
+            background-color: #ff5252; color: white; border: none; 
+            padding: 15px 30px; border-radius: 50px; font-size: 1.5rem; 
+            box-shadow: 2px 2px 10px rgba(0,0,0,0.3); cursor: pointer; z-index: 20; 
+        }
+        #clear-btn:active { transform: scale(0.95); }
+
+        /* --- 手機版響應式 --- */
+        @media (max-width: 768px) {
+            .start-box h1 { font-size: 2rem; }
+            .start-box p { font-size: 1rem; }
+            #start-btn { font-size: 1.5rem; padding: 12px 40px; }
+            
+            #top-bar { height: 60px; gap: 10px; }
+            .theme-btn { font-size: 0.9rem; padding: 6px 12px; }
+            #workspace { flex-direction: column-reverse; }
+
+            #sidebar { 
+                width: 100%; height: 160px; 
+                border-right: none; border-top: 5px solid #ddd;
+                flex-direction: row; padding: 5px; align-items: center; overflow-x: auto;
+            }
+
+            .mode-controls { 
+                flex-direction: column; margin-bottom: 0; margin-right: 10px; transform: scale(0.9);
+            }
+            .mode-btn { padding: 5px 8px; font-size: 0.9rem; }
+
+            #sticker-list {
+                display: flex; flex-direction: row; flex-wrap: wrap; 
+                justify-content: center; gap: 8px; width: 100%; height: 100%; align-content: center;
+            }
+            
+            .sticker-source { font-size: 3rem; }
+            .sticker-label { display: none; }
+
+            #card-area { width: 100%; flex: 1; }
+            #text-overlay { padding: 20px; }
+            #greeting-text { font-size: 2.5rem; margin-top: -20px; }
+            .text-field { font-size: 1rem; }
+            .dashed-line { width: 100px; }
+            
+            #clear-btn { padding: 10px 20px; font-size: 1.2rem; bottom: 10px; right: 10px; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 音樂播放器 -->
+    <audio id="bgm-player" loop></audio>
+
+    <!-- 開始畫面 Overlay -->
+    <div id="start-overlay">
+        <div class="start-box">
+            <h1>✨ 節日賀卡製作機 ✨</h1>
+            <p>請確認您的裝置<b>未處於靜音模式</b><br>並開啟音量</p>
+            <button id="start-btn" onclick="startApp()">開始製作 ▶️</button>
+        </div>
+    </div>
+
+    <div id="top-bar">
+        <button class="theme-btn btn-xmas" onclick="changeTheme('christmas')">🎄 聖誕卡</button>
+        <button class="theme-btn btn-newyear" onclick="changeTheme('newyear')">🧧 新年卡</button>
+        <button class="theme-btn btn-bday" onclick="changeTheme('birthday')">🎂 生日卡</button>
+    </div>
+
+    <div id="workspace">
+        <div id="sidebar">
+            <div class="mode-controls">
+                <button id="mode-sticker" class="mode-btn active" onclick="setMode('sticker')">🖐️ 貼紙</button>
+                <button id="mode-draw" class="mode-btn" onclick="setMode('draw')">🖍️ 畫畫</button>
+            </div>
+            <div id="sticker-list"></div>
+        </div>
+
+        <div id="card-area">
+            <div id="text-overlay">
+                <div class="text-field" style="text-align: left;">To:<span class="dashed-line"></span></div>
+                <div id="greeting-text">MERRY CHRISTMAS</div>
+                <div class="text-field" style="text-align: right;">From:<span class="dashed-line"></span></div>
+            </div>
+            <canvas id="drawing-canvas"></canvas>
+            <button id="clear-btn" onclick="clearAll()">🗑️ 清除重來</button>
+        </div>
+    </div>
+
+    <script>
+        // --- 1. 啟動程式 (解決聲音問題的關鍵) ---
+        function startApp() {
+            // 隱藏開始畫面
+            document.getElementById('start-overlay').style.opacity = '0';
+            setTimeout(() => {
+                document.getElementById('start-overlay').style.display = 'none';
+            }, 500);
+
+            // 喚醒音樂
+            const audioPlayer = document.getElementById('bgm-player');
+            const data = themes[currentTheme]; 
+            if (data && data.music) {
+                audioPlayer.src = data.music;
+                audioPlayer.play().then(() => {
+                    console.log("音樂播放成功");
+                }).catch(e => {
+                    console.log("音樂播放失敗", e);
+                });
+            }
+
+            // 喚醒語音合成 (說一個空白字)
+            const utterance = new SpeechSynthesisUtterance(" ");
+            window.speechSynthesis.speak(utterance);
+        }
+
+        let currentTheme = 'christmas'; 
+
+        // --- 2. 開心版語音合成 ---
+        function speakText(text) {
+            if (!text) return;
+            window.speechSynthesis.cancel();
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.lang = 'zh-HK'; 
+            utterance.rate = 1.0; // 正常語速
+            utterance.pitch = 1.3; // 較高音調 (聽起來較開心)
+            
+            const voices = window.speechSynthesis.getVoices();
+            const hkVoice = voices.find(v => v.lang.includes('zh-HK') || v.lang.includes('Cantonese'));
+            if (hkVoice) utterance.voice = hkVoice;
+            
+            window.speechSynthesis.speak(utterance);
+        }
+        window.speechSynthesis.onvoiceschanged = function() { window.speechSynthesis.getVoices(); };
+
+        // --- 3. 資料庫 (主題與音樂) ---
+        const themes = {
+            'christmas': {
+                greeting: 'MERRY CHRISTMAS', speechName: '聖誕快樂',
+                bg: 'linear-gradient(to bottom, #dcedc8, #ffffff)', border: '10px solid #c62828', textColor: '#2e7d32', 
+                music: 'https://ia800504.us.archive.org/13/items/JingleBells_208/JingleBells.mp3', 
+                stickers: [ 
+                    { icon: '🎅', name: '聖誕老人' }, { icon: '🎄', name: '聖誕樹' }, 
+                    { icon: '⛄', name: '雪人' }, { icon: '🦌', name: '鹿仔' }, 
+                    { icon: '🎁', name: '禮物' }, { icon: '❄️', name: '雪花' }, 
+                    { icon: '🔔', name: '叮叮鐘' }, { icon: '🍪', name: '曲奇' },
+                    { icon: '🧦', name: '聖誕襪' }, { icon: '🕯️', name: '蠟燭' },
+                    { icon: '⭐', name: '星星' }, { icon: '👼', name: '天使' },
+                    { icon: '🍫', name: '朱古力' }, { icon: '🏡', name: '雪屋' }
+                ]
+            },
+            'newyear': {
+                greeting: '新 年 快 樂', speechName: '新年快樂',
+                bg: 'linear-gradient(to bottom, #ffcdd2, #fff9c4)', border: '10px solid #fbc02d', textColor: '#d32f2f', 
+                music: 'https://ia801601.us.archive.org/6/items/ChineseNewYearMusic/Chinese%20New%20Year%20Music.mp3', 
+                stickers: [ 
+                    { icon: '🧧', name: '利是' }, { icon: '🏮', name: '燈籠' }, 
+                    { icon: '🧨', name: '炮仗' }, { icon: '🍊', name: '大吉' }, 
+                    { icon: '🦁', name: '醒獅' }, { icon: '✨', name: '煙花' }, 
+                    { icon: '🐉', name: '龍' }, { icon: '💰', name: '元寶' },
+                    { icon: '🌸', name: '桃花' }, { icon: '🥟', name: '餃子' },
+                    { icon: '🐟', name: '年年有魚' }, { icon: '🪭', name: '扇' },
+                    { icon: '🍍', name: '菠蘿' }, { icon: '🖌️', name: '揮春' }
+                ]
+            },
+            'birthday': {
+                greeting: 'HAPPY BIRTHDAY', speechName: '生日快樂',
+                bg: 'linear-gradient(to bottom, #e1bee7, #b3e5fc)', border: '10px solid #ba68c8', textColor: '#7b1fa2', 
+                music: 'https://ia800806.us.archive.org/19/items/HappyBirthdayToYou_442/Happy_Birthday_to_You.mp3', 
+                stickers: [ 
+                    { icon: '🎂', name: '生日蛋糕' }, { icon: '🎈', name: '氣球' }, 
+                    { icon: '🎉', name: '拉炮' }, { icon: '🕯️', name: '蠟燭' }, 
+                    { icon: '👑', name: '皇冠' }, { icon: '🎁', name: '禮物' }, 
+                    { icon: '🍰', name: '蛋糕' }, { icon: '🥳', name: '開心' },
+                    { icon: '🧁', name: '杯子蛋糕' }, { icon: '🍕', name: '薄餅' },
+                    { icon: '🍭', name: '波板糖' }, { icon: '🍦', name: '雪糕' },
+                    { icon: '🧸', name: '啤啤熊' }, { icon: '🎵', name: '音樂' }
+                ]
+            }
+        };
+
+        let currentMode = 'sticker'; let isDragging = false; let isDrawing = false; let lastX = 0; let lastY = 0;
+        const canvas = document.getElementById('drawing-canvas'); const ctx = canvas.getContext('2d'); const cardArea = document.getElementById('card-area'); const stickerList = document.getElementById('sticker-list'); const audioPlayer = document.getElementById('bgm-player'); const greetingText = document.getElementById('greeting-text');
+
+        function resizeCanvas() { canvas.width = cardArea.offsetWidth; canvas.height = cardArea.offsetHeight; }
+        window.addEventListener('resize', resizeCanvas);
+        document.body.addEventListener('touchmove', function(e) { 
+            if (!e.target.closest('#sidebar')) { e.preventDefault(); }
+        }, { passive: false });
+
+        // 初始化
+        setupTheme('christmas');
+
+        // 切換主題 (不自動播放，除非已經按過開始)
+        function changeTheme(themeKey) {
+            setupTheme(themeKey);
+            if (document.getElementById('start-overlay').style.display === 'none') {
+                speakText(themes[themeKey].speechName);
+                const data = themes[themeKey];
+                if (data.music) { 
+                    audioPlayer.src = data.music; 
+                    audioPlayer.play().catch(e => {}); 
+                } else {
+                    audioPlayer.pause();
+                }
+            }
+        }
+
+        function setupTheme(themeKey) {
+            currentTheme = themeKey;
+            const data = themes[themeKey];
+            cardArea.style.background = data.bg; cardArea.style.border = data.border;
+            greetingText.textContent = data.greeting; greetingText.style.color = data.textColor;
+            document.querySelectorAll('.text-field').forEach(el => el.style.color = data.textColor);
+            document.querySelectorAll('.dashed-line').forEach(el => el.style.borderBottomColor = data.textColor);
+            
+            stickerList.innerHTML = '';
+            data.stickers.forEach(item => {
+                const container = document.createElement('div'); container.className = 'sticker-container';
+                const source = document.createElement('div'); source.className = 'sticker-source';
+                source.textContent = item.icon; source.setAttribute('data-speech', item.name); source.addEventListener('pointerdown', handlePointerDown);
+                const label = document.createElement('span'); label.className = 'sticker-label'; label.textContent = item.name;
+                container.appendChild(source); container.appendChild(label); stickerList.appendChild(container);
+            });
+            clearAll(); 
+        }
+
+        // 隨機大小邏輯
+        function getRandomSize() {
+            const isMobile = window.innerWidth < 768;
+            if (isMobile) {
+                return (Math.random() * (5 - 3) + 3) + 'rem';
+            } else {
+                return (Math.random() * (7.5 - 4) + 4) + 'rem';
+            }
+        }
+
+        function handlePointerDown(e) {
+            if (currentMode !== 'sticker') return;
+            e.preventDefault(); const source = e.target; speakText(source.getAttribute('data-speech'));
+            const clone = document.createElement('div'); 
+            clone.textContent = source.textContent; 
+            clone.className = 'placed-sticker';
+            clone.style.fontSize = getRandomSize();
+            clone.style.left = e.clientX + 'px'; clone.style.top = e.clientY + 'px'; clone.style.transform = 'translate(-50%, -50%)';
+            document.body.appendChild(clone); startDrag(clone, e);
+        }
+
+        function startDrag(element, startEvent) {
+            isDragging = true; document.addEventListener('pointermove', onMove); document.addEventListener('pointerup', onUp);
+            function onMove(e) { if (!isDragging) return; element.style.left = e.clientX + 'px'; element.style.top = e.clientY + 'px'; }
+            function onUp(e) {
+                isDragging = false; document.removeEventListener('pointermove', onMove); document.removeEventListener('pointerup', onUp);
+                const sidebarRect = document.getElementById('sidebar').getBoundingClientRect();
+                const isInSidebar = e.clientX >= sidebarRect.left && e.clientX <= sidebarRect.right && e.clientY >= sidebarRect.top && e.clientY <= sidebarRect.bottom;
+                if (isInSidebar) { element.remove(); } else {
+                    const rect = cardArea.getBoundingClientRect(); 
+                    element.style.left = (e.clientX - rect.left) + 'px'; 
+                    element.style.top = (e.clientY - rect.top) + 'px';
+                    cardArea.appendChild(element);
+                    element.addEventListener('pointerdown', (ev) => {
+                        if(currentMode === 'sticker') { ev.preventDefault(); element.style.left = ev.clientX + 'px'; element.style.top = ev.clientY + 'px'; document.body.appendChild(element); startDrag(element, ev); }
+                    });
+                }
+            }
+        }
+
+        function setMode(mode) {
+            currentMode = mode;
+            document.getElementById('mode-sticker').className = mode === 'sticker' ? 'mode-btn active' : 'mode-btn';
+            document.getElementById('mode-draw').className = mode === 'draw' ? 'mode-btn active' : 'mode-btn';
+        }
+
+        function getPos(e) { const rect = canvas.getBoundingClientRect(); return { x: e.clientX - rect.left, y: e.clientY - rect.top }; }
+        canvas.addEventListener('pointerdown', (e) => { if (currentMode !== 'draw') return; isDrawing = true; const pos = getPos(e); lastX = pos.x; lastY = pos.y; });
+        canvas.addEventListener('pointermove', (e) => {
+            if (!isDrawing || currentMode !== 'draw') return; const pos = getPos(e);
+            ctx.beginPath(); ctx.moveTo(lastX, lastY); ctx.lineTo(pos.x, pos.y); ctx.strokeStyle = '#ff4081'; ctx.lineWidth = 8; ctx.lineCap = 'round'; ctx.stroke(); lastX = pos.x; lastY = pos.y;
+        });
+        window.addEventListener('pointerup', () => { isDrawing = false; });
+        function clearAll() { ctx.clearRect(0, 0, canvas.width, canvas.height); document.querySelectorAll('.placed-sticker').forEach(s => s.remove()); speakText("清除重來"); }
+        resizeCanvas();
+    </script>
+</body>
+</html>
